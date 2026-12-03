@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dusk Velocity GP — a sunset grand-prix racer</title>
+<style>
+  :root { --amber: #f5a623; --ink: #14161c; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #1a1420;
+    font-family: "Segoe UI", Arial, sans-serif; color: #fff; }
+  #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  .hidden { display: none !important; }
+
+  /* ---- HUD ---- */
+  #hud { position: fixed; inset: 0; pointer-events: none; z-index: 5; }
+  .panel { background: rgba(12, 14, 22, 0.62); border: 1px solid rgba(255,255,255,0.16);
+    border-radius: 10px; backdrop-filter: blur(3px); }
+  #pos { position: absolute; top: 16px; left: 16px; padding: 8px 18px;
+    font-size: 42px; font-weight: 800; line-height: 1; letter-spacing: 1px; }
+  #lap { position: absolute; top: 16px; left: 150px; padding: 10px 16px;
+    font-size: 22px; font-weight: 700; letter-spacing: 1px; }
+  #timer { position: absolute; top: 16px; left: 50%; transform: translateX(-50%);
+    padding: 8px 20px; font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  #laps { position: absolute; top: 76px; left: 16px; padding: 10px 14px;
+    font-size: 15px; line-height: 1.55; font-variant-numeric: tabular-nums; }
+  #laps b { color: var(--amber); }
+  #speedo { position: absolute; right: 18px; bottom: 18px; text-align: right; padding: 10px 18px 12px; }
+  #speed { font-size: 64px; font-weight: 800; line-height: 0.95; font-variant-numeric: tabular-nums; }
+  #speedo .unit { font-size: 16px; color: var(--amber); font-weight: 700; letter-spacing: 2px; }
+  #warn { position: absolute; left: 50%; bottom: 110px; transform: translateX(-50%);
+    padding: 8px 18px; background: rgba(210, 59, 46, 0.85); border-radius: 8px;
+    font-size: 18px; font-weight: 700; letter-spacing: 1px; }
+  #count { position: absolute; left: 50%; top: 34%; transform: translate(-50%, -50%);
+    font-size: 120px; font-weight: 800; color: var(--amber);
+    text-shadow: 0 4px 24px rgba(0,0,0,0.6); }
+  #msg { position: absolute; left: 50%; bottom: 170px; transform: translateX(-50%);
+    font-size: 17px; color: #ffe9c2; text-shadow: 0 1px 6px rgba(0,0,0,0.8); }
+  #mute-btn { position: absolute; right: 16px; top: 16px; pointer-events: auto;
+    background: rgba(12,14,22,0.62); color: #fff; border: 1px solid rgba(255,255,255,0.25);
+    border-radius: 8px; padding: 8px 12px; font-size: 14px; cursor: pointer; }
+
+  /* ---- Overlays ---- */
+  .overlay { position: fixed; inset: 0; z-index: 10; display: flex;
+    align-items: center; justify-content: center; background: rgba(10, 8, 18, 0.45); }
+  .card { background: rgba(16, 18, 28, 0.92); border: 1px solid rgba(245,166,35,0.55);
+    border-radius: 16px; padding: 34px 44px; text-align: center; max-width: 620px;
+    box-shadow: 0 18px 60px rgba(0,0,0,0.55); }
+  .card h1 { margin: 0 0 4px; font-size: 46px; letter-spacing: 2px; color: var(--amber); }
+  #results .card h1 { font-size: 34px; }
+  .card h2 { margin: 0 0 18px; font-size: 15px; font-weight: 400; color: #ffd9a0; letter-spacing: 3px; }
+  .card p { margin: 10px 0; font-size: 16px; line-height: 1.55; color: #e8e4da; }
+  .card .keys { font-size: 14px; color: #b9b4a8; }
+  .card .keys b { color: #fff; background: #2a2d3a; border-radius: 5px; padding: 2px 7px; margin: 0 1px; }
+  button.big { pointer-events: auto; margin-top: 18px; font-size: 20px; font-weight: 700;
+    letter-spacing: 1px; color: #14161c; background: var(--amber); border: 0;
+    border-radius: 10px; padding: 13px 38px; cursor: pointer; }
+  button.big:hover { background: #ffc14d; }
+  .res-row { display: flex; gap: 14px; align-items: baseline; font-size: 19px;
+    padding: 7px 4px; border-bottom: 1px solid rgba(255,255,255,0.12); text-align: left; }
+  .res-row.me { color: var(--amber); font-weight: 700; }
+  .res-pos { width: 44px; font-weight: 800; }
+  .res-name { flex: 1; letter-spacing: 1px; }
+  .res-time { font-variant-numeric: tabular-nums; }
+  .res-laps { margin-top: 14px; font-size: 14px; color: #cfc9ba; font-variant-numeric: tabular-nums; }
+  #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+</style>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.min.js" } }
+</script>
+</head>
+<body>
+<canvas id="game" aria-label="Dusk Velocity GP: a 3D sunset grand-prix racer"></canvas>
+
+<div id="hud">
+  <div id="pos" class="panel">P4</div>
+  <div id="lap" class="panel">LAP 1/3</div>
+  <div id="timer" class="panel">0:00.000</div>
+  <div id="laps" class="panel">
+    <div>Current <b id="lap-cur">--:--.---</b></div>
+    <div>Last&nbsp;&nbsp;&nbsp; <span id="lap-last">--:--.---</span></div>
+    <div>Best&nbsp;&nbsp;&nbsp; <span id="lap-best">--:--.---</span></div>
+  </div>
+  <div id="speedo" class="panel"><span id="speed">0</span><div class="unit">KM/H</div></div>
+  <div id="warn" class="hidden">⚠ OFF TRACK — SLOWING</div>
+  <div id="count" class="hidden">3</div>
+  <div id="msg" class="hidden">WASD / arrows to drive · Space handbrake · R reset · P pause</div>
+  <button id="mute-btn" type="button">🔊 Sound</button>
+</div>
+
+<div id="title" class="overlay">
+  <div class="card">
+    <h1>DUSK VELOCITY GP</h1>
+    <h2>SUNSET GRAND PRIX · 3 LAPS · 4 DRIVERS</h2>
+    <p>Chase the sun around a full grand-prix circuit. Out-brake three rivals,
+       hold the racing line through the hairpin, and put three clean laps together —
+       checkpoints make every lap count.</p>
+    <p class="keys"><b>W A S D</b> / <b>← ↑ ↓ →</b> drive &nbsp; <b>Space</b> handbrake &nbsp; <b>R</b> reset to track<br>
+       <b>P</b> pause &nbsp; <b>M</b> mute &nbsp; <b>Enter</b> start</p>
+    <button id="start-btn" class="big" type="button">▶ START RACE</button>
+  </div>
+</div>
+
+<div id="results" class="overlay hidden">
+  <div class="card">
+    <h1 id="res-title">🏆 VICTORY</h1>
+    <div id="res-rows"></div>
+    <button id="again-btn" class="big" type="button">↻ RACE AGAIN</button>
+  </div>
+</div>
+
+<div id="pause" class="overlay hidden">
+  <div class="card">
+    <h1>PAUSED</h1>
+    <p>Take a breath. The sunset will wait.</p>
+    <button id="resume-btn" class="big" type="button">▶ RESUME</button>
+  </div>
+</div>
+
+<p id="status" role="status" aria-live="polite"></p>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
